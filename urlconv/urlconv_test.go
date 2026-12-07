@@ -1006,7 +1006,7 @@ func TestBuildStreamSettingHysteria(t *testing.T) {
 		if sc.HysteriaSettings.Auth != "user:pass" {
 			t.Errorf("auth = %q", sc.HysteriaSettings.Auth)
 		}
-		if sc.FinalMask == nil || len(sc.FinalMask.Udp) != 1 {
+		if sc.FinalMask == nil || len(sc.FinalMask.Udp) != 2 {
 			t.Fatalf("finalmask = %+v", sc.FinalMask)
 		}
 		if sc.FinalMask.Udp[0].Type != "salamander" {
@@ -1019,10 +1019,17 @@ func TestBuildStreamSettingHysteria(t *testing.T) {
 		if settings["password"] != "secret" {
 			t.Errorf("mask settings = %v", settings)
 		}
-		if sc.FinalMask.QuicParams == nil || len(sc.FinalMask.QuicParams.UdpHop.PortList.Range) != 1 {
-			t.Fatalf("quicParams = %+v", sc.FinalMask.QuicParams)
+		if sc.FinalMask.Udp[1].Type != "udphop" {
+			t.Fatalf("mask type = %q, want udphop", sc.FinalMask.Udp[1].Type)
 		}
-		r := sc.FinalMask.QuicParams.UdpHop.PortList.Range[0]
+		var hop conf.UDPHop
+		if err := json.Unmarshal(*sc.FinalMask.Udp[1].Settings, &hop); err != nil {
+			t.Fatalf("decode udphop settings: %v", err)
+		}
+		if hop.Mode != "perconnremote" || len(hop.RemotePorts.Range) != 1 {
+			t.Fatalf("udphop settings = %+v", hop)
+		}
+		r := hop.RemotePorts.Range[0]
 		if r.From != 1000 || r.To != 2000 {
 			t.Errorf("mport range = %d-%d, want 1000-2000", r.From, r.To)
 		}

@@ -205,18 +205,21 @@ func buildStreamSetting(u *url.Url) (*conf.StreamConfig, error) {
 					from, _ := strconv.Atoi(fromStr)
 					to, _ := strconv.Atoi(toStr)
 					if found {
-						sc.FinalMask.QuicParams = &conf.QuicParamsConfig{
-							UdpHop: conf.UdpHop{
-								PortList: conf.PortList{
-									Range: []conf.PortRange{
-										{
-											From: uint32(from),
-											To:   uint32(to),
-										},
+						settings, _ := json.Marshal(&conf.UDPHop{
+							Mode: "perconnremote",
+							RemotePorts: conf.PortList{
+								Range: []conf.PortRange{
+									{
+										From: uint32(from),
+										To:   uint32(to),
 									},
 								},
 							},
-						}
+						})
+						sc.FinalMask.Udp = append(sc.FinalMask.Udp, conf.Mask{
+							Type:     "udphop",
+							Settings: new(json.RawMessage(settings)),
+						})
 					}
 				}
 			}
