@@ -1,4 +1,4 @@
-package main
+package utils
 
 import (
 	"encoding/base64"
@@ -7,34 +7,40 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mamutrahal269/v2sort/utils"
+	"github.com/mamutrahal269/v2sort/proxy"
 )
 
-func fmtFragment(r testResult, template string) string {
+func FmtFragment(
+	url string,
+	geo proxy.Geo,
+	metrics []proxy.ConnMetrics,
+	speed uint,
+	template string,
+) string {
 	if template == "" {
-		return r.url
+		return url
 	}
 
 	avgTime := time.Duration(0)
-	for _, m := range r.metrics {
+	for _, m := range metrics {
 		avgTime += m.TotalTime
 	}
-	if len(r.metrics) > 0 {
-		avgTime /= time.Duration(len(r.metrics))
+	if len(metrics) > 0 {
+		avgTime /= time.Duration(len(metrics))
 	}
 
 	replacer := strings.NewReplacer(
-		"%ipv4%", orNA(r.geo.IPv4),
-		"%ipv6%", orNA(r.geo.IPv6),
-		"%country%", orNA(r.geo.Country),
-		"%speed%", fmt.Sprintf("%d", r.speed/1000/1000),
+		"%ipv4%", orNA(geo.IPv4),
+		"%ipv6%", orNA(geo.IPv6),
+		"%country%", orNA(geo.Country),
+		"%speed%", fmt.Sprintf("%d", speed/1000/1000),
 		"%ping%", fmtAvgTime(avgTime),
 	)
 	fragment := replacer.Replace(template)
-	scheme, part, _ := strings.Cut(r.url, "://")
+	scheme, part, _ := strings.Cut(url, "://")
 
 	if scheme == "vmess" {
-		decoded := utils.DecodeBase64(part)
+		decoded := DecodeBase64(part)
 		if decoded != nil {
 			var vmess map[string]any
 			if err := json.Unmarshal(decoded, &vmess); err == nil {
@@ -45,11 +51,11 @@ func fmtFragment(r testResult, template string) string {
 		}
 	}
 
-	hashIdx := strings.LastIndex(r.url, "#")
+	hashIdx := strings.LastIndex(url, "#")
 	if hashIdx == -1 {
-		return r.url + "#" + fragment
+		return url + "#" + fragment
 	}
-	return r.url[:hashIdx] + "#" + fragment
+	return url[:hashIdx] + "#" + fragment
 }
 
 func fmtAvgTime(d time.Duration) string {

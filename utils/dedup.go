@@ -1,11 +1,12 @@
-package main
+package utils
 
 import (
 	"encoding/json"
+
 	"github.com/xtls/xray-core/infra/conf"
 )
 
-func dedup(outbounds []conf.OutboundDetourConfig) []conf.OutboundDetourConfig {
+func Dedup(outbounds []conf.OutboundDetourConfig) []conf.OutboundDetourConfig {
 	seen := map[string]bool{}
 	var result []conf.OutboundDetourConfig
 

@@ -250,13 +250,13 @@ v2sort dedup https://example.com/sub proxies.txt -o deduped.txt
 v2sort dedup https://example.com/sub --fetch-timeout 10s -o deduped.txt -x trash.txt`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			list, err := fetchAll(args, fetchTimeout)
+			list, err := utils.FetchAll(args, fetchTimeout)
 			if err != nil {
 				return err
 			}
-			list = filterByProtocols(list, config.Settings.Protocols)
+			list = utils.FilterByProtocols(list, config.Settings.Protocols.Allow, config.Settings.Protocols.List)
 			outbounds, tagUrl, trash := urlconv.BuildAll(list, runtime.NumCPU())
-			outbounds = dedup(outbounds)
+			outbounds = utils.Dedup(outbounds)
 			deduped := make([]testResult, 0, len(outbounds))
 			for _, o := range outbounds {
 				deduped = append(deduped, testResult{url: tagUrl[o.Tag]})
@@ -272,11 +272,11 @@ v2sort validate proxies.txt https://example.com/sub sub.txt
 v2sort validate https://example.com/sub --fetch-timeout 10s -o out.txt`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			list, err := fetchAll(args, fetchTimeout)
+			list, err := utils.FetchAll(args, fetchTimeout)
 			if err != nil {
 				return err
 			}
-			list = filterByProtocols(list, config.Settings.Protocols)
+			list = utils.FilterByProtocols(list, config.Settings.Protocols.Allow, config.Settings.Protocols.List)
 			outbounds, tagUrl, trash := urlconv.BuildAll(list, runtime.NumCPU())
 			outbounds, newTrash := validateCfg(outbounds, tagUrl)
 			trash = append(trash, newTrash...)
@@ -339,16 +339,16 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			list, err := fetchAll(args, fetchTimeout)
+			list, err := utils.FetchAll(args, fetchTimeout)
 			if err != nil {
 				return err
 			}
-			list = filterByProtocols(list, config.Settings.Protocols)
+			list = utils.FilterByProtocols(list, config.Settings.Protocols.Allow, config.Settings.Protocols.List)
 			outbounds, tagUrl, trash := urlconv.BuildAll(
 				list,
 				min(jobs, runtime.NumCPU()),
 			)
-			outbounds = dedup(outbounds)
+			outbounds = utils.Dedup(outbounds)
 			outbounds, newTrash := validateCfg(outbounds, tagUrl)
 			trash = append(trash, newTrash...)
 
@@ -380,7 +380,7 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 					return fmt.Errorf("--min-speed: %w", err)
 				}
 			}
-			networks := parseCIDRs(config.Settings.Cidrs)
+			networks := utils.ParseCIDRs(config.Settings.Cidrs.List)
 
 			bar := progressbar.NewOptions(
 				len(outbounds),
@@ -458,11 +458,11 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 					}
 					if geo {
 						g, _ = proxy.GetGeo(inst, ob.Tag, timeout)
-						if !countryAllowed(g.Country, config.Settings.Countries) {
+						if !utils.CountryAllowed(g.Country, config.Settings.Countries.Allow, config.Settings.Countries.List) {
 							reject(errors.New("country filter"))
 							return
 						}
-						if !cidrAllowed(g.IPv4, g.IPv6, networks, config.Settings.Cidrs.Allow) {
+						if !utils.CIDRAllowed(g.IPv4, g.IPv6, networks, config.Settings.Cidrs.Allow) {
 							reject(errors.New("cidr filter"))
 							return
 						}
@@ -470,7 +470,7 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 					if speedtest {
 						m, _ := proxy.UrlTest(inst, ob.Tag, config.Settings.SpeedtestUrl, speedtestTimeout)
 						speed = uint(m.Speed)
-						if !speedAllowed(speed, minBytes) {
+						if !utils.SpeedAllowed(speed, minBytes) {
 							reject(fmt.Errorf("speed %d MB/s below %s", speed/1000/1000, minSpeed))
 							return
 						}
@@ -507,7 +507,7 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 			}
 			if fragFmt != "" {
 				for i := range working {
-					working[i].url = fmtFragment(working[i], fragFmt)
+					working[i].url = utils.FmtFragment(working[i].url, working[i].geo, working[i].metrics, working[i].speed, fragFmt)
 				}
 			}
 			fmt.Printf("\n")

@@ -1,4 +1,4 @@
-package main
+package utils
 
 import (
 	"fmt"
@@ -8,8 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	"github.com/mamutrahal269/v2sort/utils"
 )
 
 func fetchFromURL(rawUrl string, timeout time.Duration) ([]string, error) {
@@ -26,7 +24,7 @@ func fetchFromURL(rawUrl string, timeout time.Duration) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d := utils.DecodeBase64(string(data)); d != nil {
+	if d := DecodeBase64(string(data)); d != nil {
 		data = d
 	}
 
@@ -44,7 +42,7 @@ func fetchFromFile(path string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d := utils.DecodeBase64(string(data)); d != nil {
+	if d := DecodeBase64(string(data)); d != nil {
 		data = d
 	}
 
@@ -58,7 +56,7 @@ func fetchFromFile(path string) ([]string, error) {
 	return result, nil
 }
 
-func fetchAll(sources []string, fetchTimeout time.Duration) ([]string, error) {
+func FetchAll(sources []string, fetchTimeout time.Duration) ([]string, error) {
 	list := make([]string, 0, 0)
 	for _, s := range sources {
 		if strings.Contains(s, "://") {
