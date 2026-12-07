@@ -97,8 +97,6 @@ v2sort check https://example.com/sub -c v2sort.toml -o ok.txt -x dead.txt
 - С `-g`: дополнительно определяются IPv4/страна (через `https://1.1.1.1/cdn-cgi/trace`) и IPv6 (через `https://[2606:4700:4700::1111]/cdn-cgi/trace`).
 - С `-S`: замер скорости — GET на `settings.speedtest_url`, скорость = байты тела / время запроса.
 
-После тестов применяются фильтры по странам и CIDR (только с `-g`), фильтр по скорости (только с `-S`), затем переименование по `--fragment-fmt`.
-
 ## Конфигурация
 
 Конфиг обязателен только для `check`. В `dedup` и `validate` он опционален и используется лишь ради фильтра по протоколам.
@@ -171,14 +169,11 @@ list = ["0.0.0.0/0", "::/0"]
 
 | Плейсхолдер   | Значение                                    |
 | ------------- | ------------------------------------------- |
-| `%url%`       | Исходный URL ключа                          |
 | `%ipv4%`      | IPv4-адрес, нужен `-g` (иначе `N/A`)        |
 | `%ipv6%`      | IPv6-адрес, нужен `-g` (иначе `N/A`)        |
 | `%country%`   | Двухбуквенный код страны, нужен `-g`        |
-| `%speed%`     | Скорость в байт/с, нужен `-S` (иначе `0`)   |
-| `%speed_kib%` | Скорость в KiB/s, нужен `-S`                |
-| `%speed_mib%` | Скорость в MiB/s, нужен `-S`                |
-| `%avg_time%`  | Среднее время ответа тестов, напр. `145.3ms`|
+| `%speed%`     | Скорость в MB/s, нужен `-S` (иначе `0`)     |
+| `%ping%`      | Среднее время ответа тестов, напр. `145.3ms`|
 
 ## Вывод
 
@@ -216,10 +211,10 @@ v2sort check sub.txt -c v2sort.toml -j 50 -t 8s -o ok.txt -x dead.txt
 v2sort check sub.txt -c v2sort.toml -n 2 -o ok.txt
 
 # Быстрый чек по одному случайному URL + гео + имена со страной и пингом
-v2sort check sub.txt -c v2sort.toml -r -g --fragment-fmt "[%country%] %avg_time%" -o ok.txt
+v2sort check sub.txt -c v2sort.toml -r -g --fragment-fmt "[%country%] %ping%" -o ok.txt
 
 # Только быстрые ключи: спидтест + порог 10 Mbps
-v2sort check sub.txt -c v2sort.toml -S --min-speed 10Mbps --fragment-fmt "[%country%] %speed_mib% MiB/s" -o fast.txt
+v2sort check sub.txt -c v2sort.toml -S --min-speed 10Mbps --fragment-fmt "[%country%] %speed% MB/s" -o fast.txt
 
 # JSON-отчёт для скриптов и крона
 v2sort check sub.txt -c v2sort.toml -g -S --json -o report.json

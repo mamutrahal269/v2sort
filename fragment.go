@@ -24,14 +24,11 @@ func fmtFragment(r testResult, template string) string {
 	}
 
 	replacer := strings.NewReplacer(
-		"%url%", r.url,
 		"%ipv4%", orNA(r.geo.IPv4),
 		"%ipv6%", orNA(r.geo.IPv6),
 		"%country%", orNA(r.geo.Country),
-		"%speed%", fmt.Sprintf("%d", r.speed),
-		"%speed_kib%", fmt.Sprintf("%d", r.speed/1024),
-		"%speed_mib%", fmt.Sprintf("%d", r.speed/1024/1024),
-		"%avg_time%", fmtAvgTime(avgTime),
+		"%speed%", fmt.Sprintf("%d", r.speed/1000/1000),
+		"%ping%", fmtAvgTime(avgTime),
 	)
 	fragment := replacer.Replace(template)
 	scheme, part, _ := strings.Cut(r.url, "://")

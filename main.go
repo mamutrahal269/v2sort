@@ -30,6 +30,7 @@ type testResult struct {
 	metrics []proxy.ConnMetrics
 	geo     proxy.Geo
 	speed   uint
+	trash   error
 }
 
 func (r testResult) MarshalJSON() ([]byte, error) {
@@ -318,7 +319,7 @@ number of URLs (see --min-successful). Dead keys go to --trash.`,
 		Example: `
 v2sort check proxies.txt -c v2sort.toml
 v2sort check https://example.com/sub -c v2sort.toml -j 100 -t 10s -o ok.txt -x fail.txt
-v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% %avg_time%"`,
+v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% %ping%"`,
 
 		Args:        cobra.MinimumNArgs(1),
 		Annotations: map[string]string{"configRequired": "1"},
@@ -372,6 +373,15 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 			}
 			defer inst.Close()
 
+			var minBytes uint64
+			if speedtest {
+				minBytes, err = utils.ParseSpeed(minSpeed)
+				if err != nil {
+					return fmt.Errorf("--min-speed: %w", err)
+				}
+			}
+			networks := parseCIDRs(config.Settings.Cidrs)
+
 			bar := progressbar.NewOptions(
 				len(outbounds),
 				progressbar.OptionSetDescription("(OK:0 FAIL:0)"),
@@ -407,6 +417,14 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 						))
 					}()
 
+					reject := func(err error) {
+						results <- testResult{
+							url:   tagUrl[ob.Tag],
+							trash: err,
+						}
+						failed.Add(1)
+					}
+
 					metrics := make([]proxy.ConnMetrics, 0, minSuccessful)
 					var g proxy.Geo
 					var speed uint
@@ -417,10 +435,7 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 						if m.Code >= 200 && m.Code < 300 {
 							metrics = append(metrics, m)
 						} else {
-							results <- testResult{
-								url: tagUrl[ob.Tag],
-							}
-							failed.Add(1)
+							reject(errors.New("no test passed"))
 							return
 						}
 					} else {
@@ -436,20 +451,29 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 							}
 							if (passed+(uint(len(config.Settings.Urls))-(uint(i)+1)) < minSuccessful) ||
 								(uint(i)+1 == uint(len(config.Settings.Urls))) {
-								results <- testResult{
-									url: tagUrl[ob.Tag],
-								}
-								failed.Add(1)
+								reject(errors.New("no test passed"))
 								return
 							}
 						}
 					}
 					if geo {
 						g, _ = proxy.GetGeo(inst, ob.Tag, timeout)
+						if !countryAllowed(g.Country, config.Settings.Countries) {
+							reject(errors.New("country filter"))
+							return
+						}
+						if !cidrAllowed(g.IPv4, g.IPv6, networks, config.Settings.Cidrs.Allow) {
+							reject(errors.New("cidr filter"))
+							return
+						}
 					}
 					if speedtest {
 						m, _ := proxy.UrlTest(inst, ob.Tag, config.Settings.SpeedtestUrl, speedtestTimeout)
 						speed = uint(m.Speed)
+						if !speedAllowed(speed, minBytes) {
+							reject(fmt.Errorf("speed %d MB/s below %s", speed/1000/1000, minSpeed))
+							return
+						}
 					}
 					results <- testResult{
 						url:     tagUrl[ob.Tag],
@@ -458,7 +482,6 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 						speed:   speed,
 					}
 					success.Add(1)
-					return
 				})
 			}
 			wg.Wait()
@@ -467,25 +490,20 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 
 			var working []testResult
 			for r := range results {
-				if len(r.metrics) == 0 {
+				switch {
+				case r.trash != nil:
+					trash = append(trash, utils.Pair[string, error]{
+						First:  r.url,
+						Second: r.trash,
+					})
+				case len(r.metrics) == 0:
 					trash = append(trash, utils.Pair[string, error]{
 						First:  r.url,
 						Second: errors.New("no test passed"),
 					})
-				} else {
+				default:
 					working = append(working, r)
 				}
-			}
-			if geo {
-				working = filterByCountries(working, config.Settings.Countries)
-				working = filterByCIDRs(working, config.Settings.Cidrs)
-			}
-			if speedtest {
-				minBytes, err := utils.ParseSpeed(minSpeed)
-				if err != nil {
-					return fmt.Errorf("--min-speed: %w", err)
-				}
-				working = filterBySpeed(working, minBytes)
 			}
 			if fragFmt != "" {
 				for i := range working {
@@ -537,7 +555,7 @@ v2sort check proxies.txt -c v2sort.toml -j 50 -n 2 -g --fragment-fmt "%country% 
 		&fragFmt,
 		"fragment-fmt",
 		"",
-		"key name template (%ipv4%, %ipv6%, %country%, %speed%, %speed_kib%, %speed_mib%, %avg_time%)",
+		"key name template (%ipv4%, %ipv6%, %country%, %speed%, %ping%)",
 	)
 	checkCmd.Flags().BoolVarP(
 		&speedtest,

@@ -26,68 +26,48 @@ func filterByProtocols(urls []string, f filterConf) []string {
 	return filtered
 }
 
-func filterByCountries(results []testResult, f filterConf) []testResult {
+func countryAllowed(country string, f filterConf) bool {
 	if len(f.List) == 0 {
-		return results
+		return true
 	}
-	filtered := results[:0]
-	for _, r := range results {
-		ok := false
-		for _, c := range f.List {
-			if strings.EqualFold(r.geo.Country, c) {
-				ok = true
-				break
-			}
-		}
-		if f.Allow == ok {
-			filtered = append(filtered, r)
+	ok := false
+	for _, c := range f.List {
+		if strings.EqualFold(country, c) {
+			ok = true
+			break
 		}
 	}
-	return filtered
+	return f.Allow == ok
 }
 
-func filterBySpeed(results []testResult, minBytes uint64) []testResult {
-	if minBytes == 0 {
-		return results
-	}
-
-	filtered := results[:0]
-	for _, r := range results {
-		if uint64(r.speed) < minBytes {
-			continue
-		}
-		filtered = append(filtered, r)
-	}
-	return filtered
-}
-
-func filterByCIDRs(results []testResult, f filterConf) []testResult {
-	if len(f.List) == 0 {
-		return results
-	}
+func parseCIDRs(f filterConf) []*net.IPNet {
 	networks := make([]*net.IPNet, len(f.List))
 	for i, c := range f.List {
 		_, networks[i], _ = net.ParseCIDR(c)
 	}
+	return networks
+}
 
-	filtered := results[:0]
-	for _, r := range results {
-		ip := net.ParseIP(r.geo.IPv4)
-		if ip == nil {
-			ip = net.ParseIP(r.geo.IPv6)
-		}
-		ok := false
-		if ip != nil {
-			for _, n := range networks {
-				if n != nil && n.Contains(ip) {
-					ok = true
-					break
-				}
+func cidrAllowed(geoIP4, geoIP6 string, networks []*net.IPNet, allow bool) bool {
+	if len(networks) == 0 {
+		return true
+	}
+	ip := net.ParseIP(geoIP4)
+	if ip == nil {
+		ip = net.ParseIP(geoIP6)
+	}
+	ok := false
+	if ip != nil {
+		for _, n := range networks {
+			if n != nil && n.Contains(ip) {
+				ok = true
+				break
 			}
 		}
-		if f.Allow == ok {
-			filtered = append(filtered, r)
-		}
 	}
-	return filtered
+	return allow == ok
+}
+
+func speedAllowed(speed uint, minBytes uint64) bool {
+	return minBytes == 0 || uint64(speed) >= minBytes
 }
